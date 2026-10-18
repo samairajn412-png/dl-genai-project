@@ -1,0 +1,10 @@
+torch
+torchvision
+numpy
+pandas
+pillow
+matplotlib
+wandb
+segmentation-models-pytorch
+timm
+albumentations

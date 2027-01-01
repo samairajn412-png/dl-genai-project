@@ -4,8 +4,8 @@
 
 **[Live demo](https://dl-genai-project-k336mccbybqw7cahn3yusw.streamlit.app/)** · **[Model release](https://github.com/samairajn412-png/dl-genai-project/releases/tag/v1.0)** · **[Deployment details](deploy/README.md)**
 
-DL & GenAI project, IIT Madras BS Data Science, term T3-2026.
-Student: **Samaira Jain** (25f1001409). Kaggle competition: SurfaceGuard AI (`industrial-surface-defect-detection`).
+DL & GenAI project, 
+Student: **Samaira Jain** . Kaggle competition: SurfaceGuard AI (`industrial-surface-defect-detection`).
 
 > The demo sleeps when unused. If you see a wake-up screen, click the button and wait for it to start.
 

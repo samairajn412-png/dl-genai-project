@@ -1,98 +1,135 @@
 # SurfaceGuard AI: industrial surface defect segmentation
- 
+
+[![CI](https://github.com/samairajn412-png/dl-genai-project/actions/workflows/ci.yml/badge.svg)](https://github.com/samairajn412-png/dl-genai-project/actions/workflows/ci.yml)
+
+**[Live demo](https://dl-genai-project-k336mccbybqw7cahn3yusw.streamlit.app/)** · **[Model release](https://github.com/samairajn412-png/dl-genai-project/releases/tag/v1.0)** · **[Deployment details](deploy/README.md)**
+
 DL & GenAI project, IIT Madras BS Data Science, term T3-2026.
-Student: Samaira Jain, roll number 25f1001409.
-Kaggle competition: SurfaceGuard AI (industrial-surface-defect-detection), score cutoff 0.65.
- 
+Student: **Samaira Jain** (25f1001409). Kaggle competition: SurfaceGuard AI (`industrial-surface-defect-detection`).
+
+> The demo sleeps when unused. If you see a wake-up screen, click the button and wait for it to start.
+
 ## Result
- 
-Best leaderboard score: **0.69820** (cutoff 0.65), from an ensemble of five Unet-family models with two-threshold mask decoding. [update if a later submission is better]
- 
-| Submission | Validation | Leaderboard |
-|---|---|---|
-| Unet++ EffB3 v1 alone | 0.718 | 0.67 |
-| rx50 + effb3b | 0.724 | 0.68155 |
-| rx50 + effb3 + effb3b | 0.7342 | 0.6920 |
-| + effb3u (4 models) | 0.7437 | 0.69502 |
-| 4 models, two-threshold masks | 0.7472 | 0.69801 |
-| 5 models, two-threshold masks | 0.7488 | 0.69820 |
- 
+
+**Final public leaderboard score: 0.72067** (cut-off 0.65, rank 169), from an average of five MiT-B2 U-Net fold models.
+
+| Step | Public score |
+|---|---|
+| First pretrained U-Net (ResNet34) | 0.56 to 0.57 |
+| U-Net++ ResNet34 with presence head | 0.58 to 0.59 |
+| EfficientNet-B3 with balanced sampling and weighted loss | 0.67 |
+| Four-model ensemble with two-threshold masks | 0.69801 |
+| Six-model ensemble (single validation split) | 0.69911 |
+| One MiT-B2 model, grouped cross-validation (fold 0) | 0.71554 |
+| **Five MiT-B2 fold models** | **0.72067** |
+
+The live demo runs the single fold-0 model, with thresholds tuned across all five folds, so its output can differ slightly from the 0.71554 submission.
+
 ## Task and metric
- 
-Segment four defect types (a, b, c, d) in 128 x 800 steel-strip images. 11,393 training images, 3,000 test images, 12,000 submission rows (empty mask = a single space, run-length encoding column-major, 1-indexed).
- 
-Score = 0.7 x foreground Dice (a missed defect scores 0) + 0.2 x false-positive score + 0.1 x empty accuracy. False alarms are cheap and misses are expensive, so low detection thresholds are the right choice.
- 
-## Repository layout
- 
-```
-notebooks/   one notebook per model, plus EDA, the main (ensemble + submission) notebook and the gap analysis
-models/      tuned thresholds (thr_*.json) and links to the weights on Kaggle Models
-results/     W&B comparison, leaderboard history, key figures
-src/         reusable code (run-length encoding, metric, models, threshold tuning, decoding)
-scripts/     helper scripts
-report/      final report (PDF)
-```
- 
-Model weights (.pth) are not stored in git; they are on Kaggle Models: [add link].
- 
-## Models
- 
-| Notebook | Model | Epochs | Validation (tuned) | Leaderboard | W&B run |
-|---|---|---|---|---|---|
-| 03_scratch_resunet | Residual U-Net from scratch | 50 | about 0.68 | [add] | resunet-scratch |
-| 04_unet_resnet34 | U-Net, pretrained ResNet34 | 20 + 30 | n/a | 0.56, 0.57 | [add] |
-| 05_unetpp_effb3_v1 | Unet++ EfficientNet-B3 + classification head | 40 | 0.719 | 0.67 | unetpp-effb3-cls |
-| 06_unetpp_effb3_v2 | v1 + regularization + EMA | 30 | 0.7096 | n/a | unetpp-effb3-cls-v2 |
-| 07_unet_resnext50 | U-Net ResNeXt50 + classification head | 40 | 0.7016 | n/a | unet-resnext50-cls |
-| 08_unetpp_effb3_taller_input | EffB3 with 2x height upscaling, scSE attention | 30 | 0.7149 | n/a | [add] |
-| 09_unetpp_effb3_texture_weighted | 08 with texture-weighted sampling | 30 | 0.7115 | n/a | [add] |
-| 10_unetpp_effb3_fullres_crop | 2x upscaling in both directions, width crops | 30 | 0.7119 | n/a | not logged |
-| 11_unet_mit_b2 | U-Net with Mix-Transformer (MiT-B2) encoder | 30 | 0.7172 | n/a | [add] |
- 
-Validation scores use thresholds tuned on a fixed 10% stratified split (seed 42), the same for every model.
- 
+
+Segment four defect types (a, b, c, d) in 128 × 800 steel strip images. There are 11,393 training images, 3,000 test images and 12,000 submission rows. Masks are run-length encoded (column-major, 1-indexed).
+
+**Score = 0.7 × Dice + 0.2 × false-positive score + 0.1 × empty accuracy.** A missed defect costs much more than a small false alarm, so low detection thresholds pay off.
+
+The data is very unbalanced: 96.9% of pixels are background, 48.4% of images have no defect, and defect b appears in only 2.7% of images.
+
 ## Method
- 
-- **Training:** ImageNet normalization; flip, brightness and noise augmentation; encoder-decoder network with an extra image-level classification head per defect (used as a gate at inference); weighted BCE + Dice + per-image Dice loss; class-balanced sampling that oversamples defects a and b; AdamW with OneCycle; mixed precision; EMA of the weights in later models.
-- **Inference:** four-view flip test-time augmentation; per-defect thresholds (detection threshold t, mask threshold tm, minimum pixels m, gate g) tuned on validation; probabilities of several models averaged.
-- **Two-threshold masks:** a defect is detected at a low threshold, but the mask is drawn at a higher one. Predicted masks were about 6% to 19% too large on median (median predicted area 1.06 to 1.19 times the true area), because the very low thresholds that help detection also inflate masks. This gave +0.003 on the leaderboard.
+
+- **Final model:** U-Net decoder on an ImageNet-pretrained MiT-B2 (SegFormer) encoder with a presence head, 27.5M parameters.
+- **Validation:** grouped, stratified 5-fold cross-validation that keeps near-duplicate images in one fold.
+- **Training:** 40 epochs, batch size 16, AdamW with one-cycle schedule (peak 3e-4), mixed precision, gradient clipping, EMA. No best-epoch picking.
+- **Loss:** weighted BCE, soft Dice, per image-defect Dice and presence loss.
+- **Imbalance:** defects a and b are sampled and weighted more heavily.
+- **Augmentation:** flips, brightness and contrast, noise, light blur, small rotation, scale and shift.
+- **Inference:** four-view flip test-time augmentation, then five-model averaging.
+
+### Decision thresholds
+
+A defect is detected at a low level `t`, its mask is drawn at a stricter level `tm`, and detections under `m` pixels are removed. Tuned on all out-of-fold predictions:
+
+| Defect | t | tm | m |
+|---|---|---|---|
+| a | 0.03 | 0.2 | 100 |
+| b | 0.02 | 0.05 | 250 |
+| c | 0.01 | 0.2 | 100 |
+| d | 0.005 | 0.5 | 0 |
+
+## Cross-validation results
+
+| Fold | Score | Dice a | Dice b | Dice c | Dice d |
+|---|---|---|---|---|---|
+| 0 | 0.7340 | 0.387 | 0.279 | 0.677 | 0.758 |
+| 1 | 0.7679 | 0.487 | 0.492 | 0.682 | 0.773 |
+| 2 | 0.7415 | 0.489 | 0.420 | 0.656 | 0.773 |
+| 3 | 0.7586 | 0.415 | 0.500 | 0.686 | 0.773 |
+| 4 | 0.7746 | 0.499 | 0.416 | 0.703 | 0.775 |
+
+Pooled out-of-fold score: **0.7548** plain, **0.7473** weighted to the test set's texture mix.
+
+## Model comparison
+
+Earlier models, all scored on the same 1,140-image validation split. The split is optimistic, so compare these with each other, not with the leaderboard.
+
+| Model | Params (M) | Validation | Test-mix |
+|---|---|---|---|
+| Residual U-Net from scratch | 16.0 | 0.6872 | 0.6667 |
+| U-Net ResNeXt50 | 32.0 | 0.7040 | 0.6810 |
+| U-Net++ EfficientNet-B3, first run* | 13.0 | 0.7202 | 0.7008 |
+| EfficientNet-B3, regularised with EMA | 12.9 | 0.7153 | 0.6947 |
+| EfficientNet-B3, full-resolution crops | 13.0 | 0.7138 | 0.6945 |
+| EfficientNet-B3, texture-weighted | 13.0 | 0.7132 | 0.6908 |
+| EfficientNet-B3, taller input with scSE | 13.0 | 0.7167 | 0.6973 |
+| U-Net MiT-B2, single split | 27.5 | 0.7207 | 0.7025 |
+
+\* Recorded from the original run; the others were re-scored from saved weights.
+
 ## Key findings
- 
-1. **Rare defects.** The first models detected none of the 108 defect-a and none of the 31 defect-b validation cases. Balanced sampling plus a weighted loss fixed this and moved the leaderboard from about 0.58 to 0.67.
-2. **Ensembling.** Averaging models of similar strength helped (+0.009, then +0.003, then about 0); adding a clearly weaker model (scratch ResUNet) hurt.
-3. **Validation exceeds the leaderboard by 0.042 to 0.049 for every model.** We investigated (notebook `12_distribution_shift_analysis`):
-   - A classifier on simple image statistics separates train from test images (AUC 0.756 to 0.758; 0.789 using only defect-free images).
-   - The test images are more textured: about 13%, 16%, 29% and 42% of test images fall in four equal-size training texture bins.
-   - All models are weakest on the most textured images, mostly by missing defects (ensemble detection 77% there against 93% to 95% elsewhere).
-   - Re-weighting validation to the test texture mix lowers the validation score by about 0.017.
-   - Tuning thresholds on one half of validation and scoring the other half shows about 0.02 of optimism.
-4. **Defect d.** Test images with confident defect-d predictions show plausible real defects; the test set appears to contain moderately more defect d (about 21% of images with confident predictions against about 15%).
+
+- **Rare defects:** the first models found none of the 108 defect-a or 31 defect-b validation cases. Balanced sampling and a weighted loss gave about +0.09.
+- **Leakage:** in the first split, 35% of validation images had a near-duplicate in training, against 20% for test images. Grouped folds cut the validation-to-leaderboard gap from about 0.05 to about 0.03.
+- **Texture shift:** 42% of test images fall in the most textured quarter of the training distribution. All models are weakest there, mostly by missing defects.
+- **Pretraining** was worth about 0.03 to 0.04 over the scratch model. A bigger model was not automatically better.
+- **Ensembling** five similar models added only about 0.005.
+
 ## What did not work
- 
+
 | Idea | Result |
 |---|---|
-| Texture-weighted sampling | No gain on plain validation; worse detection on the most textured images |
-| 2x resolution in both directions | Slightly better detection on textured images, no better Dice |
-| Batch-norm adaptation on test images | Leaderboard 0.67 (worse than 0.698) |
-| Post-processing (hole filling, closing, largest component) | No Dice gain |
-| Noise, sharpening or gain applied to validation images | Did not make them look like test images |
-| Confidence-filtered pseudo-labelling | Abandoned: it selected almost no textured test images |
-| Threshold-grid variants and ensemble subset search | Within leaderboard noise (+/- 0.002) |
- 
+| Texture-weighted sampling and texture transfer | No gain |
+| 2× resolution in both directions | No better Dice |
+| Batch-norm adaptation on test images | Leaderboard fell to 0.67 |
+| Hole filling, closing, largest component | No Dice gain |
+| Confidence-filtered pseudo-labelling | Abandoned: selected almost no textured test images |
+
+## Repository layout
+
+| Folder | Contents |
+|---|---|
+| `notebooks/` | EDA, one notebook per model, ensemble and analysis notebooks |
+| `src/` | Reusable code: run-length encoding, metric, models, thresholds, decoding |
+| `scripts/` | Helper scripts |
+| `reports/` | Project reports |
+| `deploy/` | Web app, ONNX export, tests and Dockerfile |
+
+Competition data and training weights are not stored in git. The demo's ONNX model is attached to the release.
+
 ## Reproducing
- 
-1. Each training notebook (`notebooks/03` to `11`) runs on a Kaggle GPU, logs to Weights & Biases (project `25F1001409-t32026`) and saves `unet_NAME.pth` and `thr_NAME.json`.
-2. The main notebook (`notebooks/13_main_ensemble_inference`) attaches the weights, predicts validation, tunes thresholds, predicts the test set and writes the submission file.
-3. Environment: Kaggle GPU image; see `requirements.txt`. Seeds and settings are in the first cells of each notebook.
-## Limitations
- 
-- All tuning (checkpoints, thresholds, ensemble choice) uses one validation split of 1,140 images (31 defect-b cases), so validation gains of a few thousandths are not reliable.
-- The texture analysis explains about a third of the validation-to-leaderboard gap; the rest is not fully explained.
-- The top leaderboard score is about 0.75; we did not identify what closes the remaining gap.
-## Links
- 
-- Weights Kaggle Models: [add]
-- W&B project: [add]
-- Report: `report/` [add]
- 
+
+- The final pipeline is in `notebooks/final-nb.ipynb`: model comparison, training script, thresholds, ensemble and submission.
+- It runs on a Kaggle GPU and needs the competition data, the prepared data and fold weights, which are not in this repository.
+- Each fold takes about 2 hours on a T4. Runs are logged to Weights & Biases project `25F1001409-t32026`.
+
+To run only the demo:
+
+```bash
+cd deploy
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## Limitations and future work
+
+- Defects a and b remain the weakest.
+- The out-of-fold score is still about 0.027 above the leaderboard.
+- The model flags defects on test images far more often than training rates suggest (defect d: about 38% against 15% with the ensemble). The cause is unknown.
+- Next: a second architecture in the ensemble, pseudo-labelling, and requiring agreement between folds before keeping a defect.
